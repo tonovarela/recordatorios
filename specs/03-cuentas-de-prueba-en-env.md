@@ -1,6 +1,6 @@
 # SPEC 03 — Cuentas de prueba en `.env` en lugar de vista previa
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02 (`02-cco-y-prueba-multiple.md`), SPEC 02 (`02-imagen-docker-hub-y-cron.md`)
 > **Fecha:** 2026-12-14
 > **Objetivo:** Reemplazar `--simular` y la carpeta `vista_previa/` por un único modo `--prueba` que, sin valor, envía cada recordatorio a las cuentas de `CORREO_PRUEBA` del `.env`.

@@ -1,6 +1,6 @@
 # SPEC 04 — Nuevo diseño del correo con logo
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03
 > **Fecha:** 2026-12-14
 > **Objetivo:** Rediseñar la parte HTML del correo de recordatorio según `references/images/template.png`, con el logo de Litoprocess incrustado y sin cambiar sus textos.
