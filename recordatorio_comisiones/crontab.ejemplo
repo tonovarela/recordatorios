@@ -1,3 +1,3 @@
-# Recordatorio de autorización de comisiones — todos los días a las 08:00 (hora del servidor).
+# Recordatorio de autorización de comisiones — todos los días a las 09:00 (hora del servidor).
 # El tag de la imagen vive en docker-compose.yml: esta línea no cambia al actualizar de versión.
-0 8 * * * docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio >> /home/docker/recordatorio-comisiones/datos/cron.log 2>&1
+0 9 * * * docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio >> /home/docker/recordatorio-comisiones/datos/cron.log 2>&1

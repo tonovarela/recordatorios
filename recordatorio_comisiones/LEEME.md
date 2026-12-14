@@ -193,10 +193,10 @@ La imagen `1.0.0` es anterior a `CORREO_PRUEBA`: con ella, `--prueba` necesita l
    ```
 2. Agrega la línea de `crontab.ejemplo`:
    ```
-   0 8 * * * docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio >> /home/docker/recordatorio-comisiones/datos/cron.log 2>&1
+   0 9 * * * docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio >> /home/docker/recordatorio-comisiones/datos/cron.log 2>&1
    ```
 
-- La hora del cron (`0 8`) es la del servidor. La fecha que se compara con el calendario es la del contenedor, que usa la hora de la Ciudad de México.
+- La hora del cron (`0 9`) es la del servidor. La fecha que se compara con el calendario es la del contenedor, que usa la hora de la Ciudad de México.
 - `-T` evita que Compose pida una terminal, porque cron no tiene.
 - La línea no lleva tag: la versión se fija en `docker-compose.yml`, así que no cambia al actualizar.
 - `datos/cron.log` guarda la salida de Docker, por ejemplo si falla la descarga de la imagen o falta el `.env`. La bitácora del recordatorio sigue en `datos/logs/`.
@@ -236,7 +236,7 @@ El crontab no se toca.
 
 6. **Programar la ejecución diaria**
    - **Windows (Programador de tareas):** desencadenador *Diariamente* a las 8:00. Acción: `python.exe` con el argumento `C:\ruta\recordatorio_comisiones\main.py`. Marca *Ejecutar tanto si el usuario inició sesión como si no*.
-   - **Linux (cron):** `0 8 * * * /usr/bin/python3 /ruta/recordatorio_comisiones/main.py`
+   - **Linux (cron):** `0 9 * * * /usr/bin/python3 /ruta/recordatorio_comisiones/main.py`
 
    Fuera de Docker, la fecha de "hoy" es la del sistema operativo: revisa que la zona horaria del servidor sea la de México.
 

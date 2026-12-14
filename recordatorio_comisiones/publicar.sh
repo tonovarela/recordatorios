@@ -80,4 +80,4 @@ echo "Después pruébala:"
 echo "    docker compose -f $RUTA_SERVIDOR/docker-compose.yml run --rm -T recordatorio --fecha AAAA-MM-DD --prueba"
 echo
 echo "Línea de cron (crontab -e en el servidor; no cambia entre versiones):"
-echo "0 8 * * * docker compose -f $RUTA_SERVIDOR/docker-compose.yml run --rm -T recordatorio >> $RUTA_SERVIDOR/datos/cron.log 2>&1"
+echo "0 9 * * * docker compose -f $RUTA_SERVIDOR/docker-compose.yml run --rm -T recordatorio >> $RUTA_SERVIDOR/datos/cron.log 2>&1"
