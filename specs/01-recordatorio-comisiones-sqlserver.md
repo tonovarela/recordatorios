@@ -1,6 +1,6 @@
 # SPEC 01 — Recordatorio de comisiones con datos desde SQL Server
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** ninguna
 > **Fecha:** 2026-12-14
 > **Objetivo:** Reescribir el recordatorio de autorización de comisiones como un proyecto Python nuevo en capas (`utils`, `repository`, `service`, `main`) que lee agentes y calendario desde SQL Server con configuración en `.env`.
