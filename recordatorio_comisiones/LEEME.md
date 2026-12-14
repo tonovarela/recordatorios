@@ -2,68 +2,100 @@
 
 Envía un correo desde **noreply@litoprocess.com** (por SMTP) a cada vendedor en estatus **ALTA** de la vista `v_listAgentesComisiones`, cuando la fecha de hoy es igual a una `fechaAperturaVendedor` de la tabla `calendarioCierres` (base `ComisionesFacturas`, SQL Server). El correo lleva la fecha de apertura y la fecha límite de **la quincena que inicia ese día**.
 
+Se ejecuta una vez al día. Los días que no son de apertura no hace nada.
+
+Se puede instalar de dos formas:
+
+- **Con Docker** (recomendada): el servidor solo necesita Docker y una línea de cron. Ver [Ejecución con Docker](#ejecución-con-docker).
+- **Con Python**: instalando Python, el driver ODBC y las dependencias a mano. Ver [Instalación con Python](#instalación-con-python).
+
+> **Antes de cualquier prueba:** usa siempre `--simular` o `--prueba`. Sin ellos se envía correo real a todos los vendedores.
+
 ## Estructura
 
 | Ruta | Para qué sirve |
 |---|---|
 | `main.py` | Punto de entrada: argumentos, configuración, bitácora y arranque del proceso |
-| `utils/` | Configuración (`.env`), bitácora, formato de fechas y nombres |
+| `utils/` | Configuración (`.env`), bitácora, listas de correos, formato de fechas y nombres |
 | `repository/` | Consultas a SQL Server, modelos `Vendedor`/`Quincena` y registro de envíos (CSV) |
 | `service/` | Armado del correo, conexión SMTP y lógica del recordatorio |
-| `.env` | Datos de la base, SMTP, remitente y liga al sistema (se crea a partir de `.env.example`) |
-| `registro_envios.csv` | Se genera solo: a quién se envió y si hubo error |
-| `logs/` | Se genera solo: bitácora mensual |
-| `vista_previa/` | Se genera con `--simular`: un `.eml` por vendedor |
-| `Dockerfile`, `.dockerignore` | Imagen Docker `linux/amd64` (ver *Ejecución con Docker*) |
+| `.env.example` | Plantilla de configuración; se copia como `.env` |
+| `Dockerfile`, `.dockerignore` | Imagen Docker `linux/amd64` |
 | `publicar.sh` | Construye la imagen y la sube a Docker Hub |
 | `crontab.ejemplo` | Línea de cron para ejecutar la imagen a diario |
 
-## Instalación en el servidor
+Archivos que se generan solos (en la carpeta de `main.py`, o en la de `--datos`). No se suben al repositorio:
 
-Hay dos formas de instalarlo: directamente con Python (esta sección) o con Docker (ver *Ejecución con Docker*), que solo requiere Docker y una línea de cron en el servidor.
+| Ruta | Contenido |
+|---|---|
+| `.env` | Datos de la base, SMTP y remitente, con contraseñas |
+| `registro_envios.csv` | A quién se envió cada periodo y si hubo error |
+| `logs/recordatorio_AAAAMM.log` | Bitácora mensual |
+| `vista_previa/` | Un `.eml` por vendedor, generado con `--simular` |
 
-1. **Python 3.10 o superior.**
+`registro_envios.csv` y los `.eml` contienen nombres y correos de vendedores: no los compartas.
 
-2. **Driver ODBC de Microsoft para SQL Server** (versión 18):
-   - **Windows:** descarga e instala *Microsoft ODBC Driver 18 for SQL Server* desde el sitio de Microsoft.
-   - **Linux:** sigue la guía de Microsoft para tu distribución (paquete `msodbcsql18`, requiere `unixODBC`).
-   - **macOS:** `brew tap microsoft/mssql-release https://github.com/Microsoft/homebrew-mssql-release` y luego `brew install msodbcsql18`.
+## Configuración (`.env`)
 
-   Si el servidor tiene otra versión del driver, escribe su nombre exacto en `DB_DRIVER`.
+Copia `.env.example` como `.env` y captura los valores. Las variables sin valor por defecto son obligatorias; si falta alguna, el proceso termina con código `2` sin enviar nada.
 
-3. **Dependencias de Python:**
-   ```
-   pip install -r requirements.txt
-   ```
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `DB_DRIVER` | `ODBC Driver 18 for SQL Server` | Nombre exacto del driver ODBC instalado |
+| `DB_SERVIDOR` | — | Servidor de SQL Server |
+| `DB_PUERTO` | `1433` | Puerto de SQL Server |
+| `DB_NOMBRE` | — | Base de datos (`ComisionesFacturas`) |
+| `DB_USUARIO` | — | Usuario SQL con permiso de **solo lectura** sobre `calendarioCierres` y `v_listAgentesComisiones` |
+| `DB_CONTRASENA` | — | Contraseña del usuario SQL |
+| `DB_CONFIAR_CERTIFICADO` | `si` | `si` agrega `TrustServerCertificate=yes` (certificado autofirmado; el driver 18 cifra por defecto) |
+| `SMTP_SERVIDOR` | — | Servidor SMTP (Microsoft 365: `smtp.office365.com`) |
+| `SMTP_PUERTO` | — | Puerto SMTP (Microsoft 365: `587`) |
+| `SMTP_SEGURIDAD` | `starttls` | `ssl`, `starttls` o `ninguna` |
+| `SMTP_USUARIO` | — | Cuenta remitente (`noreply@litoprocess.com`) |
+| `SMTP_CONTRASENA` | vacía | Contraseña de la cuenta. Vacía = no se hace login. En Microsoft 365 la cuenta debe tener habilitado *SMTP AUTH* |
+| `SMTP_PAUSA_SEGUNDOS` | `1` | Pausa entre correo y correo, para evitar bloqueos por envío masivo |
+| `CORREO_NOMBRE_REMITENTE` | `Administracion Litoprocess` | Nombre visible del remitente |
+| `CORREO_URL_SISTEMA` | vacía | Liga al Sistema de Comisiones. Vacía = el correo no muestra el botón |
+| `CORREO_CONTACTO` | `el área de Comisiones` | A quién acudir con dudas (aparece en el texto del correo) |
+| `CORREO_CCO` | vacía | Copia oculta de cada recordatorio real. Ver [Copia oculta](#copia-oculta) |
 
-4. **Configuración:** copia `.env.example` como `.env` y captura los valores.
-   - `DB_SERVIDOR`, `DB_USUARIO` y `DB_CONTRASENA`: un usuario SQL con permiso de **solo lectura** sobre `calendarioCierres` y `v_listAgentesComisiones`. El proceso nunca escribe en la base.
-   - `DB_CONFIAR_CERTIFICADO=si` si el servidor usa un certificado autofirmado (el driver 18 cifra por defecto).
-   - `SMTP_CONTRASENA`: la contraseña de noreply@. Si usan Microsoft 365, la cuenta debe tener habilitado *SMTP AUTH*.
-   - `CORREO_CCO` (opcional): una o más direcciones separadas por coma que reciben **copia oculta** de cada recordatorio real (ver *Copia oculta* más abajo). Si se deja vacía, no hay copia oculta.
-   - El `.env` tiene contraseñas: **no lo subas al repositorio** (ya está en `.gitignore`).
+El `.env` tiene contraseñas: **no lo subas al repositorio** (ya está en `.gitignore`) y en el servidor protégelo con `chmod 600`. El proceso nunca escribe en la base.
 
-5. **Prueba antes de activar.** Al probar, usa siempre `--simular` o `--prueba`; sin ellos se envía correo real a todos los vendedores.
-   ```
-   python main.py --fecha 2026-12-16 --simular
-   ```
-   No envía nada: guarda un `.eml` por vendedor en `vista_previa/` para abrirlos en Outlook.
-   ```
-   python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com
-   ```
-   Envía los correos de verdad, pero todos a tu cuenta. Este modo no deja envíos exitosos en el registro.
-   ```
-   python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com,otra_cuenta@litoprocess.com
-   ```
-   Para probar con varias cuentas, sepáralas por coma **sin espacios** (o escribe la lista entre comillas: `--prueba "a@litoprocess.com, b@litoprocess.com"`). Cada recordatorio se envía una sola vez, con todas las cuentas de prueba en el *Para*. La prueba **no** lleva copia oculta: las direcciones de `CORREO_CCO` no reciben ensayos.
+## Opciones
 
-6. **Programar la ejecución diaria**
-   - **Windows (Programador de tareas):** desencadenador *Diariamente* a las 8:00. Acción: `python.exe` con el argumento `C:\ruta\recordatorio_comisiones\main.py`. Marca *Ejecutar tanto si el usuario inició sesión como si no*.
-   - **Linux (cron):** `0 8 * * * /usr/bin/python3 /ruta/recordatorio_comisiones/main.py`
+| Opción | Efecto |
+|---|---|
+| `--fecha AAAA-MM-DD` | Procesa esa fecha en lugar de hoy |
+| `--simular` | No envía; guarda los correos en `vista_previa/` |
+| `--prueba CORREO[,CORREO...]` | Envía cada correo a esas cuentas (separadas por coma), sin copia oculta |
+| `--env RUTA` | Usa otro archivo de configuración en lugar de `.env` |
+| `--datos RUTA` | Guarda `registro_envios.csv`, `logs/` y `vista_previa/` en esa carpeta (la crea si no existe) en lugar de junto a `main.py` |
+
+### Cómo probar
+
+```
+python main.py --fecha 2026-12-16 --simular
+```
+
+No envía nada: consulta la base y guarda un `.eml` por vendedor en `vista_previa/` para abrirlos en Outlook.
+
+```
+python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com
+```
+
+Envía los correos de verdad, pero todos a tu cuenta. Este modo no deja envíos exitosos en el registro.
+
+```
+python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com,otra_cuenta@litoprocess.com
+```
+
+Para probar con varias cuentas, sepáralas por coma **sin espacios** (o escribe la lista entre comillas: `--prueba "a@litoprocess.com, b@litoprocess.com"`). Cada recordatorio se envía una sola vez, con todas las cuentas de prueba en el *Para*. La prueba **no** lleva copia oculta: las direcciones de `CORREO_CCO` no reciben ensayos.
+
+Con Docker, las mismas opciones van al final del `docker run` (ver [Probar en el servidor](#probar-en-el-servidor)).
 
 ## Ejecución con Docker
 
-La imagen `linux/amd64` incluye Python 3.12, el driver ODBC 18 y la zona horaria `America/Mexico_City`. Dentro del contenedor:
+La imagen `linux/amd64` incluye Python 3.12, el driver ODBC 18 y la zona horaria `America/Mexico_City`. Se publica en Docker Hub como `tonovarela/recordatorio-comisiones`. Dentro del contenedor:
 
 | Ruta | Contenido | Origen |
 |---|---|---|
@@ -80,14 +112,20 @@ El `.env` nunca entra en la imagen. La carpeta `datos` debe conservarse entre ej
    ```
    docker login
    ```
-3. Publica con un número de versión `X.Y.Z` nuevo:
+3. Publica con un número de versión `X.Y.Z` nuevo. El script se puede ejecutar desde cualquier carpeta:
    ```
    ./publicar.sh 1.0.0
    ```
-   Construye para `linux/amd64`, sube `tonovarela/recordatorio-comisiones:1.0.0` y `:latest`, y crea el tag git local `v1.0.0`. No acepta `latest` ni un número ya publicado (si el tag git existe). Para usar otro repositorio de Docker Hub:
+   Construye para `linux/amd64`, sube `tonovarela/recordatorio-comisiones:1.0.0` y `:latest`, y crea el tag git local `v1.0.0` (no lo sube al remoto). No acepta `latest` ni un número ya publicado (si el tag git existe). Al terminar imprime la línea de cron con el tag nuevo. Para usar otro repositorio de Docker Hub:
    ```
    DOCKER_REPO=otro/repo ./publicar.sh 1.0.0
    ```
+
+| Código de `publicar.sh` | Significado |
+|---|---|
+| `0` | Imagen publicada y tag git creado |
+| `1` | Cambios sin commit, tag git ya existente, o falló la construcción o la subida (revisa `docker login`) |
+| `2` | Falta el número de versión o no tiene la forma `X.Y.Z` |
 
 ### Preparar el servidor
 
@@ -105,7 +143,7 @@ El repositorio de Docker Hub es público: el servidor descarga la imagen sin `do
 
 ### Probar en el servidor
 
-Prueba siempre con `--simular` o `--prueba`; sin ellos se envía correo real a todos los vendedores. Los argumentos van al final del `docker run`:
+Prueba siempre con `--simular` o `--prueba`. Los argumentos van al final del `docker run`:
 
 ```
 docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 --fecha 2026-12-16 --simular
@@ -116,8 +154,6 @@ Deja un `.eml` por vendedor en `/opt/recordatorio-comisiones/datos/vista_previa/
 ```
 docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 --fecha 2026-12-16 --prueba tu_correo@litoprocess.com
 ```
-
-Si el contenedor no logra conectarse al SQL Server o al SMTP (por ejemplo, porque no resuelve sus nombres desde la red de Docker), agrega `--network host` al `docker run`.
 
 ### Programar en cron
 
@@ -140,15 +176,31 @@ Si el contenedor no logra conectarse al SQL Server o al SMTP (por ejemplo, porqu
 2. Prueba en el servidor con `--simular` usando el tag nuevo.
 3. Cambia el tag en la línea del crontab (`crontab -e`). La siguiente ejecución descarga la imagen nueva por sí sola.
 
-## Opciones
+## Instalación con Python
 
-| Opción | Efecto |
-|---|---|
-| `--fecha AAAA-MM-DD` | Procesa esa fecha en lugar de hoy |
-| `--simular` | No envía; guarda los correos en `vista_previa/` |
-| `--prueba CORREO[,CORREO...]` | Envía cada correo a esas cuentas (separadas por coma), sin copia oculta |
-| `--env RUTA` | Usa otro archivo de configuración en lugar de `.env` |
-| `--datos RUTA` | Guarda `registro_envios.csv`, `logs/` y `vista_previa/` en esa carpeta (la crea si no existe) en lugar de junto a `main.py` |
+1. **Python 3.10 o superior.**
+
+2. **Driver ODBC de Microsoft para SQL Server** (versión 18):
+   - **Windows:** descarga e instala *Microsoft ODBC Driver 18 for SQL Server* desde el sitio de Microsoft.
+   - **Linux:** sigue la guía de Microsoft para tu distribución (paquete `msodbcsql18`, requiere `unixODBC`).
+   - **macOS:** `brew tap microsoft/mssql-release https://github.com/Microsoft/homebrew-mssql-release` y luego `brew install msodbcsql18`.
+
+   Si el servidor tiene otra versión del driver, escribe su nombre exacto en `DB_DRIVER`.
+
+3. **Dependencias de Python:**
+   ```
+   pip install -r requirements.txt
+   ```
+
+4. **Configuración:** copia `.env.example` como `.env` y captura los valores (ver [Configuración](#configuración-env)).
+
+5. **Prueba antes de activar** con `--simular` y `--prueba` (ver [Cómo probar](#cómo-probar)).
+
+6. **Programar la ejecución diaria**
+   - **Windows (Programador de tareas):** desencadenador *Diariamente* a las 8:00. Acción: `python.exe` con el argumento `C:\ruta\recordatorio_comisiones\main.py`. Marca *Ejecutar tanto si el usuario inició sesión como si no*.
+   - **Linux (cron):** `0 8 * * * /usr/bin/python3 /ruta/recordatorio_comisiones/main.py`
+
+   Fuera de Docker, la fecha de "hoy" es la del sistema operativo: revisa que la zona horaria del servidor sea la de México.
 
 ## Copia oculta
 
@@ -158,7 +210,7 @@ Con `CORREO_CCO` en el `.env`, cada recordatorio real se envía también, como c
 CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 ```
 
-- Cada dirección recibe **un correo por vendedor**: con 18 vendedores, cada copia oculta recibe 18 correos. Conviene usar pocas direcciones, porque más destinatarios por mensaje aumentan el riesgo de que Microsoft 365 limite el envío.
+- Cada dirección recibe **un correo por vendedor**: con 20 vendedores, cada copia oculta recibe 20 correos. Conviene usar pocas direcciones, porque más destinatarios por mensaje aumentan el riesgo de que Microsoft 365 limite el envío.
 - El vendedor no ve las direcciones en copia oculta. Los `.eml` de `--simular` tampoco las muestran.
 - Con `--prueba` no se aplica la copia oculta.
 - Si una dirección no tiene `@`, el proceso no envía nada y termina con código `2`.
@@ -168,7 +220,8 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 ## Comportamiento
 
 - En los días que no son de apertura, el proceso solo deja una línea en el log y termina.
-- Si se ejecuta dos veces el mismo día, no repite el envío a quien ya lo recibió. Si alguien falló, se le vuelve a intentar.
+- Si se ejecuta dos veces el mismo día, no repite el envío a quien ya lo recibió. Si alguien falló, se le vuelve a intentar. El registro se lleva por periodo (`AAAA-MM-Qn`) en `registro_envios.csv`, con las columnas `fecha_hora`, `periodo`, `nombre`, `correo`, `resultado` (`ENVIADO` o `ERROR`) y `detalle`.
+- Si el servidor SMTP corta la conexión, se reconecta y reintenta una vez ese correo.
 - Los vendedores en ALTA que no tengan correo válido se omiten y se avisa en el log.
 - La conexión a la base se abre solo para leer y se cierra antes de enviar correos.
 - Para agregar quincenas o vendedores basta con actualizar `calendarioCierres` o los agentes en la base. No hace falta tocar el código.
@@ -180,3 +233,15 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 | `0` | Terminó sin errores, simulación terminada, o hoy no es fecha de apertura |
 | `1` | Algún envío falló, o la quincena que abre no tiene fecha límite |
 | `2` | Falta el `.env`, falta una variable obligatoria, hay una dirección inválida en `CORREO_CCO` o en `--prueba`, o hubo un error con la base de datos |
+
+## Solución de problemas
+
+| Síntoma | Causa probable y solución |
+|---|---|
+| `No se encontró el archivo de configuración` | Falta el `.env`, o en Docker no se montó en `/config/.env`. Revisa la ruta del `-v`. |
+| `Faltan variables obligatorias` | El `.env` no tiene alguna de las variables marcadas con — en [Configuración](#configuración-env). |
+| `No se pudo conectar a … con el driver …` | El servidor de base no responde, el usuario o la contraseña son incorrectos, o el driver no está instalado. Comprueba el nombre con `odbcinst -q -d`. |
+| `OpenSSL library could not be loaded` (macOS) | El driver ODBC de Homebrew no encuentra OpenSSL. Instala `openssl@3` con Homebrew, o prueba con la imagen Docker. |
+| El contenedor no llega al SQL Server o al SMTP | El servidor no resuelve sus nombres desde la red de Docker. Agrega `--network host` al `docker run`. |
+| `No se pudo conectar al servidor SMTP` o error de autenticación | Revisa `SMTP_SERVIDOR`, `SMTP_PUERTO` y `SMTP_SEGURIDAD`. En Microsoft 365, la cuenta debe tener *SMTP AUTH* habilitado. |
+| Un vendedor no recibió el correo | Busca su correo en `registro_envios.csv` y en la bitácora. Si quedó `ERROR`, basta con volver a ejecutar el mismo día: solo se reintentan los que fallaron. |
