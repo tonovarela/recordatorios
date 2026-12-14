@@ -8,7 +8,7 @@ from repository.agentes_repository import AgentesRepository
 from repository.calendario_repository import CalendarioRepository
 from repository.modelos import Quincena, Vendedor
 from repository.registro_envios_repository import RegistroEnviosRepository
-from service.correo_service import armar_correo, conectar_smtp
+from service.correo_service import RUTA_LOGO, Logo, armar_correo, cargar_logo, conectar_smtp
 from utils.configuracion import Configuracion
 
 
@@ -46,8 +46,17 @@ class RecordatorioService:
             validos.append(v)
         return validos
 
-    def _correo(self, v: Vendedor, q: Quincena, destino: str):
-        return armar_correo(self._cfg.correo, self._cfg.smtp, v, q, destino)
+    def _correo(self, v: Vendedor, q: Quincena, destino: str, logo: Logo | None):
+        return armar_correo(self._cfg.correo, self._cfg.smtp, v, q, destino, logo)
+
+    @staticmethod
+    def _cargar_logo() -> Logo | None:
+        """Una sola lectura por ejecución. Sin logo, los correos salen igual."""
+        try:
+            return cargar_logo()
+        except (OSError, ValueError) as e:
+            logging.warning("No se pudo cargar el logo (%s): %s. Los correos se envían sin logo.", RUTA_LOGO, e)
+            return None
 
     @staticmethod
     def _revisar_rechazos(v: Vendedor, rechazados: dict, prueba: tuple[str, ...] | None) -> None:
@@ -71,6 +80,7 @@ class RecordatorioService:
         cco = () if prueba else self._cfg.correo.cco
         if cco:
             logging.info("Copia oculta a: %s", ", ".join(cco))
+        logo = self._cargar_logo()
         errores = 0
         try:
             smtp = conectar_smtp(self._cfg.smtp)
@@ -88,11 +98,11 @@ class RecordatorioService:
                 sobre = list(prueba) if prueba else [v.correo, *cco]
                 try:
                     try:
-                        rechazados = smtp.send_message(self._correo(v, q, destino), to_addrs=sobre)
+                        rechazados = smtp.send_message(self._correo(v, q, destino, logo), to_addrs=sobre)
                         accion = "Enviado"
                     except smtplib.SMTPServerDisconnected:
                         smtp = conectar_smtp(self._cfg.smtp)  # reconecta y reintenta una vez
-                        rechazados = smtp.send_message(self._correo(v, q, destino), to_addrs=sobre)
+                        rechazados = smtp.send_message(self._correo(v, q, destino, logo), to_addrs=sobre)
                         accion = "Enviado (reintento)"
                     self._revisar_rechazos(v, rechazados, prueba)
                     logging.info("%s a %s <%s>", accion, v.nombre, destino)

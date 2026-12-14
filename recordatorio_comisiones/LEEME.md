@@ -19,6 +19,7 @@ Se puede instalar de dos formas:
 | `utils/` | Configuración (`.env`), bitácora, listas de correos, formato de fechas y nombres |
 | `repository/` | Consultas a SQL Server, modelos `Vendedor`/`Quincena` y registro de envíos (CSV) |
 | `service/` | Armado del correo, conexión SMTP y lógica del recordatorio |
+| `recursos/` | Logo que se incrusta en el correo (`logo_litoprocess.png`). Ver [Logo del correo](#logo-del-correo) |
 | `.env.example` | Plantilla de configuración; se copia como `.env` |
 | `Dockerfile`, `.dockerignore` | Imagen Docker `linux/amd64` |
 | `publicar.sh` | Construye la imagen y la sube a Docker Hub |
@@ -223,6 +224,18 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 - Si el servidor rechaza solo una copia oculta, el vendedor queda como enviado y se avisa en el log. Si rechaza al vendedor, cuenta como error.
 - Las copias ocultas no se anotan en `registro_envios.csv`.
 
+## Logo del correo
+
+El correo lleva el logo de Litoprocess incrustado en el mensaje (no como liga a una imagen externa), así que Outlook lo muestra sin pedir "descargar imágenes". Se toma de `recursos/logo_litoprocess.png` y se muestra a 160 px de ancho; el alto se calcula con la proporción del PNG.
+
+Para reemplazarlo:
+
+1. Guarda el logo nuevo como PNG de **320 px de ancho** (el doble del ancho mostrado, para pantallas de alta densidad), con fondo blanco o transparente.
+2. Sustituye `recursos/logo_litoprocess.png` con el mismo nombre.
+3. Prueba con `--prueba` y publica una versión nueva de la imagen Docker (`./publicar.sh X.Y.Z`): el logo viaja dentro de la imagen.
+
+Si el archivo falta o no es un PNG válido, los correos se envían igual, sin logo, y la bitácora registra una vez por ejecución `No se pudo cargar el logo (...)`.
+
 ## Comportamiento
 
 - En los días que no son de apertura, el proceso solo deja una línea en el log y termina.
@@ -250,6 +263,7 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 | `OpenSSL library could not be loaded` (macOS) | Ver [OpenSSL en macOS](#openssl-en-macos). |
 | El contenedor no llega al SQL Server o al SMTP | El servidor no resuelve sus nombres desde la red de Docker. Agrega `--network host` al `docker run`. |
 | `No se pudo conectar al servidor SMTP` o error de autenticación | Revisa `SMTP_SERVIDOR`, `SMTP_PUERTO` y `SMTP_SEGURIDAD`. En Microsoft 365, la cuenta debe tener *SMTP AUTH* habilitado. |
+| El correo llega sin logo | Busca `No se pudo cargar el logo` en la bitácora: indica la ruta y el motivo. Revisa que `recursos/logo_litoprocess.png` exista, sea un PNG y esté incluido en la versión de la imagen Docker que se ejecuta. Ver [Logo del correo](#logo-del-correo). |
 | Un vendedor no recibió el correo | Busca su correo en `registro_envios.csv` y en la bitácora. Si quedó `ERROR`, basta con volver a ejecutar el mismo día: solo se reintentan los que fallaron. |
 
 ### OpenSSL en macOS
