@@ -241,7 +241,35 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 | `No se encontró el archivo de configuración` | Falta el `.env`, o en Docker no se montó en `/config/.env`. Revisa la ruta del `-v`. |
 | `Faltan variables obligatorias` | El `.env` no tiene alguna de las variables marcadas con — en [Configuración](#configuración-env). |
 | `No se pudo conectar a … con el driver …` | El servidor de base no responde, el usuario o la contraseña son incorrectos, o el driver no está instalado. Comprueba el nombre con `odbcinst -q -d`. |
-| `OpenSSL library could not be loaded` (macOS) | El driver ODBC de Homebrew no encuentra OpenSSL. Instala `openssl@3` con Homebrew, o prueba con la imagen Docker. |
+| `OpenSSL library could not be loaded` (macOS) | Ver [OpenSSL en macOS](#openssl-en-macos). |
 | El contenedor no llega al SQL Server o al SMTP | El servidor no resuelve sus nombres desde la red de Docker. Agrega `--network host` al `docker run`. |
 | `No se pudo conectar al servidor SMTP` o error de autenticación | Revisa `SMTP_SERVIDOR`, `SMTP_PUERTO` y `SMTP_SEGURIDAD`. En Microsoft 365, la cuenta debe tener *SMTP AUTH* habilitado. |
 | Un vendedor no recibió el correo | Busca su correo en `registro_envios.csv` y en la bitácora. Si quedó `ERROR`, basta con volver a ejecutar el mismo día: solo se reintentan los que fallaron. |
+
+### OpenSSL en macOS
+
+Error completo:
+
+```
+SSL Provider: [OpenSSL library could not be loaded, make sure OpenSSL 1.0, 1.1, or 3.0 is installed]
+```
+
+El driver `msodbcsql18` de Homebrew carga OpenSSL desde una ruta fija, `/opt/homebrew/opt/openssl/lib/`. Ese enlace apunta a la versión más reciente de OpenSSL en Homebrew, y desde OpenSSL 4 el driver ya no la acepta (solo 1.0, 1.1 o 3.x). Para comprobarlo:
+
+```
+ls -l /opt/homebrew/opt/openssl      # si apunta a openssl@4, es este problema
+```
+
+Solución: instala OpenSSL 3 (`brew install openssl@3`, si no está) e indícale al driver que lo use con `DYLD_LIBRARY_PATH`, que tiene prioridad sobre la ruta fija:
+
+```
+DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib python main.py --fecha 2026-12-16 --simular
+```
+
+Para no escribirlo cada vez, agrega `export DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib` a tu `~/.zshrc`. `DYLD_FALLBACK_LIBRARY_PATH` no sirve aquí, porque la ruta fija se intenta antes. Otra alternativa es simular con la imagen Docker, que trae su propio driver y OpenSSL:
+
+```
+docker run --rm -v "$PWD/.env:/config/.env:ro" -v "$PWD:/datos" recordatorio-comisiones:local --fecha 2026-12-16 --simular
+```
+
+Esto solo afecta a la Mac de desarrollo; la imagen Docker y los servidores Linux no tienen este problema.

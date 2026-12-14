@@ -3,3 +3,5 @@ registro_envios.csv
 logs/
 vista_previa/
 __pycache__/
+
+.venv
