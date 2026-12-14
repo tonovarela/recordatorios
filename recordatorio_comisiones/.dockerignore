@@ -8,3 +8,4 @@ crontab.ejemplo
 Dockerfile
 .dockerignore
 .gitignore
+docker-compose.yml

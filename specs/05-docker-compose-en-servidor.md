@@ -1,6 +1,6 @@
 # SPEC 05 — Ejecución en el servidor con Docker Compose
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 02 (`02-imagen-docker-hub-y-cron.md`), SPEC 03
 > **Fecha:** 2026-12-14
 > **Objetivo:** Ejecutar el recordatorio en el servidor con un `docker-compose.yml` versionado que vive en `/home/docker/recordatorio-comisiones`, y ajustar `publicar.sh`, `crontab.ejemplo` y `LEEME.md` a esa instalación.

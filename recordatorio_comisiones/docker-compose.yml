@@ -1,0 +1,11 @@
+# Recordatorio de autorización de comisiones.
+# En el servidor: /home/docker/recordatorio-comisiones/docker-compose.yml
+# Al publicar una versión nueva, cambia el tag de "image" a mano. No uses :latest.
+name: recordatorio-comisiones
+
+services:
+  recordatorio:
+    image: tonovarela/recordatorio-comisiones:1.0.0
+    volumes:
+      - ./config/.env:/config/.env:ro
+      - ./datos:/datos

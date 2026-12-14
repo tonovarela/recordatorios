@@ -23,7 +23,8 @@ Se puede instalar de dos formas:
 | `.env.example` | Plantilla de configuración; se copia como `.env` |
 | `Dockerfile`, `.dockerignore` | Imagen Docker `linux/amd64` |
 | `publicar.sh` | Construye la imagen y la sube a Docker Hub |
-| `crontab.ejemplo` | Línea de cron para ejecutar la imagen a diario |
+| `docker-compose.yml` | Servicio `recordatorio` para el servidor (`/home/docker/recordatorio-comisiones`); el tag de la imagen se cambia a mano |
+| `crontab.ejemplo` | Línea de cron que ejecuta el servicio de Compose a diario |
 
 Archivos que se generan solos (en la carpeta de `main.py`, o en la de `--datos`). No se suben al repositorio:
 
@@ -100,19 +101,34 @@ python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com,otra_cuenta
 
 Sepáralas por coma **sin espacios** (o escribe la lista entre comillas: `--prueba "a@litoprocess.com, b@litoprocess.com"`).
 
-Con Docker, las mismas opciones van al final del `docker run` (ver [Probar en el servidor](#probar-en-el-servidor)).
+Con Docker, las mismas opciones van al final del `docker compose ... run --rm -T recordatorio` (ver [Probar en el servidor](#probar-en-el-servidor)).
 
 ## Ejecución con Docker
 
-La imagen `linux/amd64` incluye Python 3.12, el driver ODBC 18 y la zona horaria `America/Mexico_City`. Se publica en Docker Hub como `tonovarela/recordatorio-comisiones`. Dentro del contenedor:
+La imagen `linux/amd64` incluye Python 3.12, el driver ODBC 18 y la zona horaria `America/Mexico_City`. Se publica en Docker Hub como `tonovarela/recordatorio-comisiones`. En el servidor se ejecuta con Docker Compose desde `/home/docker/recordatorio-comisiones`:
+
+```
+/home/docker/recordatorio-comisiones/
+├── docker-compose.yml   # copia de docker-compose.yml del repositorio, con el tag en uso
+├── config/
+│   └── .env             # configuración del recordatorio, con contraseñas (chmod 600)
+└── datos/
+    ├── registro_envios.csv
+    ├── cron.log
+    └── logs/
+```
+
+Dentro del contenedor:
 
 | Ruta | Contenido | Origen |
 |---|---|---|
 | `/app` | El código | La imagen |
-| `/config/.env` | La configuración, con contraseñas | Archivo del servidor, montado en solo lectura |
-| `/datos` | `registro_envios.csv` y `logs/` | Carpeta del servidor, montada en lectura y escritura |
+| `/config/.env` | La configuración, con contraseñas | `config/.env` del servidor, montado en solo lectura |
+| `/datos` | `registro_envios.csv` y `logs/` | `datos/` del servidor, montada en lectura y escritura |
 
 El `.env` nunca entra en la imagen. La carpeta `datos` debe conservarse entre ejecuciones: ahí vive el registro que evita repetir envíos.
+
+El `.env` del recordatorio va en `config/` y **no** junto a `docker-compose.yml`: Compose lee por sí solo el `.env` de su carpeta para sustituir `${...}`, y una contraseña con `$` lo rompería.
 
 ### Publicar una versión (en la Mac de desarrollo)
 
@@ -125,7 +141,7 @@ El `.env` nunca entra en la imagen. La carpeta `datos` debe conservarse entre ej
    ```
    ./publicar.sh 1.0.0
    ```
-   Construye para `linux/amd64`, sube `tonovarela/recordatorio-comisiones:1.0.0` y `:latest`, y crea el tag git local `v1.0.0` (no lo sube al remoto). No acepta `latest` ni un número ya publicado (si el tag git existe). Al terminar imprime la línea de cron con el tag nuevo. Para usar otro repositorio de Docker Hub:
+   Construye para `linux/amd64`, sube `tonovarela/recordatorio-comisiones:1.0.0` y `:latest`, y crea el tag git local `v1.0.0` (no lo sube al remoto). No acepta `latest` ni un número ya publicado (si el tag git existe). Al terminar imprime la línea `image:` que hay que poner en el `docker-compose.yml` del servidor, el comando de prueba y la línea de cron. Para usar otro repositorio de Docker Hub:
    ```
    DOCKER_REPO=otro/repo ./publicar.sh 1.0.0
    ```
@@ -138,27 +154,34 @@ El `.env` nunca entra en la imagen. La carpeta `datos` debe conservarse entre ej
 
 ### Preparar el servidor
 
-1. Instala Docker.
-2. Crea la carpeta de trabajo y la de datos **antes** de la primera ejecución:
+Haz estos pasos con el usuario dueño de `/home/docker` que ejecuta Docker; es el mismo que tendrá el crontab.
+
+1. Instala Docker con el plugin Compose v2. Comprueba que responda:
    ```
-   sudo mkdir -p /opt/recordatorio-comisiones/datos
+   docker compose version
    ```
-3. Copia el `.env` (a partir de `.env.example`) a `/opt/recordatorio-comisiones/.env` y protégelo, porque tiene contraseñas:
+   El comando antiguo `docker-compose` (v1) no sirve para estas instrucciones.
+2. Crea la carpeta de trabajo con `config/` y `datos/` **antes** de la primera ejecución:
    ```
-   sudo chmod 600 /opt/recordatorio-comisiones/.env
+   mkdir -p /home/docker/recordatorio-comisiones/config /home/docker/recordatorio-comisiones/datos
+   ```
+3. Copia `docker-compose.yml` del repositorio a `/home/docker/recordatorio-comisiones/docker-compose.yml` y cambia el tag de `image:` por el de la última versión publicada.
+4. Copia el `.env` (a partir de `.env.example`) a `/home/docker/recordatorio-comisiones/config/.env` y protégelo, porque tiene contraseñas:
+   ```
+   chmod 600 /home/docker/recordatorio-comisiones/config/.env
    ```
 
 El repositorio de Docker Hub es público: el servidor descarga la imagen sin `docker login`.
 
 ### Probar en el servidor
 
-Prueba siempre con `--prueba`. Captura `CORREO_PRUEBA` en `/opt/recordatorio-comisiones/.env` y agrega los argumentos al final del `docker run`:
+Prueba siempre con `--prueba`. Captura `CORREO_PRUEBA` en `config/.env` y agrega los argumentos al final del comando:
 
 ```
-docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:X.Y.Z --fecha 2026-12-16 --prueba
+docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio --fecha 2026-12-16 --prueba
 ```
 
-Envía un correo por vendedor a las cuentas de `CORREO_PRUEBA` y deja la bitácora en `/opt/recordatorio-comisiones/datos/logs/`. Para usar otras cuentas en esa ejecución: `--prueba tu_correo@litoprocess.com`.
+Envía un correo por vendedor a las cuentas de `CORREO_PRUEBA` y deja la bitácora en `/home/docker/recordatorio-comisiones/datos/logs/`. Para usar otras cuentas en esa ejecución: `--prueba tu_correo@litoprocess.com`.
 
 La imagen `1.0.0` es anterior a `CORREO_PRUEBA`: con ella, `--prueba` necesita las direcciones. Usa una versión publicada después de este cambio.
 
@@ -168,20 +191,28 @@ La imagen `1.0.0` es anterior a `CORREO_PRUEBA`: con ella, `--prueba` necesita l
    ```
    crontab -e
    ```
-2. Agrega la línea de `crontab.ejemplo`, con el tag de la versión publicada:
+2. Agrega la línea de `crontab.ejemplo`:
    ```
-   0 8 * * * docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 >> /opt/recordatorio-comisiones/datos/cron.log 2>&1
+   0 8 * * * docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml run --rm -T recordatorio >> /home/docker/recordatorio-comisiones/datos/cron.log 2>&1
    ```
 
 - La hora del cron (`0 8`) es la del servidor. La fecha que se compara con el calendario es la del contenedor, que usa la hora de la Ciudad de México.
+- `-T` evita que Compose pida una terminal, porque cron no tiene.
+- La línea no lleva tag: la versión se fija en `docker-compose.yml`, así que no cambia al actualizar.
 - `datos/cron.log` guarda la salida de Docker, por ejemplo si falla la descarga de la imagen o falta el `.env`. La bitácora del recordatorio sigue en `datos/logs/`.
-- Usa siempre un tag numérico, **nunca `:latest`**: así una publicación nueva no cambia producción sin que nadie lo decida.
+- En `docker-compose.yml` usa siempre un tag numérico, **nunca `:latest`**: así una publicación nueva no cambia producción sin que nadie lo decida.
 
 ### Actualizar de versión
 
 1. Publica la versión nueva con `./publicar.sh X.Y.Z`.
-2. Prueba en el servidor con `--prueba` usando el tag nuevo.
-3. Cambia el tag en la línea del crontab (`crontab -e`). La siguiente ejecución descarga la imagen nueva por sí sola.
+2. En el servidor, cambia la línea `image:` de `/home/docker/recordatorio-comisiones/docker-compose.yml` al tag nuevo.
+3. Descarga la imagen, para que la ejecución de las 08:00 no tenga que hacerlo:
+   ```
+   docker compose -f /home/docker/recordatorio-comisiones/docker-compose.yml pull
+   ```
+4. Prueba con `--prueba` (ver [Probar en el servidor](#probar-en-el-servidor)).
+
+El crontab no se toca.
 
 ## Instalación con Python
 
@@ -257,11 +288,12 @@ Si el archivo falta o no es un PNG válido, los correos se envían igual, sin lo
 
 | Síntoma | Causa probable y solución |
 |---|---|
-| `No se encontró el archivo de configuración` | Falta el `.env`, o en Docker no se montó en `/config/.env`. Revisa la ruta del `-v`. |
+| `No se encontró el archivo de configuración` | Falta el `.env`. En Docker debe estar en `/home/docker/recordatorio-comisiones/config/.env`; si no existía, Docker crea en su lugar una carpeta vacía `config/.env`: bórrala y copia el `.env` ahí (ver [Preparar el servidor](#preparar-el-servidor)). |
 | `Faltan variables obligatorias` | El `.env` no tiene alguna de las variables marcadas con — en [Configuración](#configuración-env). |
 | `No se pudo conectar a … con el driver …` | El servidor de base no responde, el usuario o la contraseña son incorrectos, o el driver no está instalado. Comprueba el nombre con `odbcinst -q -d`. |
 | `OpenSSL library could not be loaded` (macOS) | Ver [OpenSSL en macOS](#openssl-en-macos). |
-| El contenedor no llega al SQL Server o al SMTP | El servidor no resuelve sus nombres desde la red de Docker. Agrega `--network host` al `docker run`. |
+| El contenedor no llega al SQL Server o al SMTP | El servidor no resuelve sus nombres desde la red de Docker. Agrega `network_mode: host` al servicio `recordatorio` en `docker-compose.yml`. |
+| `the input device is not a TTY` | Falta `-T` en `docker compose ... run`. Cron no tiene terminal; usa la línea de `crontab.ejemplo`. |
 | `No se pudo conectar al servidor SMTP` o error de autenticación | Revisa `SMTP_SERVIDOR`, `SMTP_PUERTO` y `SMTP_SEGURIDAD`. En Microsoft 365, la cuenta debe tener *SMTP AUTH* habilitado. |
 | El correo llega sin logo | Busca `No se pudo cargar el logo` en la bitácora: indica la ruta y el motivo. Revisa que `recursos/logo_litoprocess.png` exista, sea un PNG y esté incluido en la versión de la imagen Docker que se ejecuta. Ver [Logo del correo](#logo-del-correo). |
 | Un vendedor no recibió el correo | Busca su correo en `registro_envios.csv` y en la bitácora. Si quedó `ERROR`, basta con volver a ejecutar el mismo día: solo se reintentan los que fallaron. |
