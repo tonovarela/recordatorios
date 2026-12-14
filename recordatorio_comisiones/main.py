@@ -11,7 +11,12 @@ Uso:
     python main.py                                  # ejecución normal (hoy)
     python main.py --fecha 2026-12-16 --simular     # no envía; guarda .eml en vista_previa/
     python main.py --fecha 2026-12-16 --prueba yo@litoprocess.com   # todo a una sola cuenta
+    python main.py --fecha 2026-12-16 --prueba yo@litoprocess.com,otro@litoprocess.com
+                                                    # cada correo a esas cuentas (sin espacios)
     python main.py --env /ruta/otro.env             # otro archivo de configuración
+
+En un envío real, cada correo lleva copia oculta a las direcciones de CORREO_CCO
+del .env. Con --prueba no se aplica la copia oculta.
 
 Códigos de salida: 0 correcto, 1 fallo de envío o quincena sin fecha límite,
 2 error de configuración o de base de datos.
@@ -30,6 +35,7 @@ from repository.registro_envios_repository import RegistroEnviosRepository
 from service.recordatorio_service import RecordatorioService
 from utils.bitacora import configurar_bitacora
 from utils.configuracion import ErrorConfiguracion, cargar_configuracion
+from utils.correos import DireccionInvalida, parsear_direcciones
 
 BASE = Path(__file__).resolve().parent
 
@@ -41,11 +47,23 @@ def _fecha(valor: str) -> dt.date:
         raise argparse.ArgumentTypeError(f"fecha inválida {valor!r}, usa AAAA-MM-DD") from None
 
 
+def _direcciones(valor: str) -> tuple[str, ...]:
+    try:
+        direcciones = parsear_direcciones(valor)
+    except DireccionInvalida as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+    if not direcciones:
+        raise argparse.ArgumentTypeError("indica al menos una dirección de correo")
+    return direcciones
+
+
 def parsear_argumentos() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Recordatorio de autorización de comisiones")
     ap.add_argument("--fecha", type=_fecha, help="Fecha a procesar AAAA-MM-DD (por defecto hoy)")
     ap.add_argument("--simular", action="store_true", help="No envía; guarda .eml en vista_previa/")
-    ap.add_argument("--prueba", metavar="CORREO", help="Envía todos los correos a esta cuenta")
+    ap.add_argument("--prueba", type=_direcciones, metavar="CORREO[,CORREO...]",
+                    help="Envía cada correo a estas cuentas, separadas por coma y sin espacios "
+                         "(sin copia oculta)")
     ap.add_argument("--env", default=str(BASE / ".env"), metavar="RUTA",
                     help="Archivo de configuración (por defecto .env junto a main.py)")
     return ap.parse_args()

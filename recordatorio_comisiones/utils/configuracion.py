@@ -4,6 +4,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from utils.correos import DireccionInvalida, parsear_direcciones
+
 OBLIGATORIAS = ("DB_SERVIDOR", "DB_NOMBRE", "DB_USUARIO", "DB_CONTRASENA",
                 "SMTP_SERVIDOR", "SMTP_PUERTO", "SMTP_USUARIO")
 
@@ -17,6 +19,7 @@ POR_DEFECTO = {
     "CORREO_NOMBRE_REMITENTE": "Administracion Litoprocess",
     "CORREO_URL_SISTEMA": "",
     "CORREO_CONTACTO": "el área de Comisiones",
+    "CORREO_CCO": "",
 }
 
 SEGURIDADES = ("ssl", "starttls", "ninguna")
@@ -52,6 +55,7 @@ class ConfigCorreo:
     nombre_remitente: str
     url_sistema: str
     contacto: str
+    cco: tuple[str, ...]   # () si CORREO_CCO está vacía o no existe
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,11 @@ def cargar_configuracion(ruta_env: Path) -> Configuracion:
         raise ErrorConfiguracion(
             f"SMTP_SEGURIDAD debe ser {', '.join(SEGURIDADES)}: {valores['SMTP_SEGURIDAD']!r}")
 
+    try:
+        cco = parsear_direcciones(valores["CORREO_CCO"])
+    except DireccionInvalida as e:
+        raise ErrorConfiguracion(f"CORREO_CCO contiene una dirección inválida: {e.direccion!r}") from None
+
     return Configuracion(
         bd=ConfigBD(
             driver=valores["DB_DRIVER"],
@@ -113,5 +122,6 @@ def cargar_configuracion(ruta_env: Path) -> Configuracion:
             nombre_remitente=valores["CORREO_NOMBRE_REMITENTE"],
             url_sistema=valores["CORREO_URL_SISTEMA"],
             contacto=valores["CORREO_CONTACTO"],
+            cco=cco,
         ),
     )

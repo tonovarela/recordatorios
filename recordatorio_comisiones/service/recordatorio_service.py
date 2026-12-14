@@ -23,7 +23,8 @@ class RecordatorioService:
         self._registro = registro
         self._carpeta_vista_previa = carpeta_vista_previa
 
-    def ejecutar(self, hoy: dt.date, simular: bool = False, prueba: str | None = None) -> int:
+    def ejecutar(self, hoy: dt.date, simular: bool = False,
+                 prueba: tuple[str, ...] | None = None) -> int:
         """Devuelve el código de salida: 0 sin errores, 1 si algún envío falló o falta la fecha límite."""
         q = self._calendario.quincena_que_abre(hoy)
         if not q:
@@ -54,17 +55,37 @@ class RecordatorioService:
     def _correo(self, v: Vendedor, q: Quincena, destino: str):
         return armar_correo(self._cfg.correo, self._cfg.smtp, v, q, destino)
 
-    def _simular(self, q: Quincena, vendedores: list[Vendedor], prueba: str | None) -> int:
+    def _simular(self, q: Quincena, vendedores: list[Vendedor], prueba: tuple[str, ...] | None) -> int:
         carpeta = self._carpeta_vista_previa
         carpeta.mkdir(exist_ok=True)
         for v in vendedores:
-            msg = self._correo(v, q, prueba or v.correo)
+            msg = self._correo(v, q, ", ".join(prueba) if prueba else v.correo)
             (carpeta / f"{v.correo.split('@')[0]}.eml").write_bytes(bytes(msg))
         logging.info("Simulación: %d correos guardados en %s", len(vendedores), carpeta)
         return 0
 
-    def _enviar(self, q: Quincena, vendedores: list[Vendedor], prueba: str | None) -> int:
+    @staticmethod
+    def _revisar_rechazos(v: Vendedor, rechazados: dict, prueba: tuple[str, ...] | None) -> None:
+        """send_message devuelve los destinatarios rechazados cuando al menos uno fue aceptado.
+        Lanza SMTPRecipientsRefused si el rechazado es el vendedor (envío real)."""
+        if not rechazados:
+            return
+        if prueba:
+            for direccion in rechazados:
+                logging.warning("Dirección de prueba rechazada por el servidor: %s", direccion)
+            return
+        del_vendedor = {d: r for d, r in rechazados.items() if d.lower() == v.correo.lower()}
+        for direccion in rechazados:
+            if direccion not in del_vendedor:
+                logging.warning("CCO rechazada por el servidor: %s", direccion)
+        if del_vendedor:
+            raise smtplib.SMTPRecipientsRefused(del_vendedor)
+
+    def _enviar(self, q: Quincena, vendedores: list[Vendedor], prueba: tuple[str, ...] | None) -> int:
         enviados = set() if prueba else self._registro.ya_enviados(q)
+        cco = () if prueba else self._cfg.correo.cco
+        if cco:
+            logging.info("Copia oculta a: %s", ", ".join(cco))
         errores = 0
         try:
             smtp = conectar_smtp(self._cfg.smtp)
@@ -77,23 +98,21 @@ class RecordatorioService:
                 if v.correo.lower() in enviados:
                     logging.info("Ya enviado antes, se omite: %s", v.correo)
                     continue
-                destino = prueba or v.correo
+                destino = ", ".join(prueba) if prueba else v.correo
+                # Destinatarios del sobre SMTP; la CCO solo vive aquí, nunca en un encabezado Bcc.
+                sobre = list(prueba) if prueba else [v.correo, *cco]
                 try:
-                    smtp.send_message(self._correo(v, q, destino))
-                    logging.info("Enviado a %s <%s>", v.nombre, destino)
+                    try:
+                        rechazados = smtp.send_message(self._correo(v, q, destino), to_addrs=sobre)
+                        accion = "Enviado"
+                    except smtplib.SMTPServerDisconnected:
+                        smtp = conectar_smtp(self._cfg.smtp)  # reconecta y reintenta una vez
+                        rechazados = smtp.send_message(self._correo(v, q, destino), to_addrs=sobre)
+                        accion = "Enviado (reintento)"
+                    self._revisar_rechazos(v, rechazados, prueba)
+                    logging.info("%s a %s <%s>", accion, v.nombre, destino)
                     if not prueba:
                         self._registro.registrar(q, v, "ENVIADO")
-                except smtplib.SMTPServerDisconnected:
-                    try:
-                        smtp = conectar_smtp(self._cfg.smtp)  # reconecta y reintenta una vez
-                        smtp.send_message(self._correo(v, q, destino))
-                        logging.info("Enviado (reintento) a %s <%s>", v.nombre, destino)
-                        if not prueba:
-                            self._registro.registrar(q, v, "ENVIADO")
-                    except Exception as e:
-                        errores += 1
-                        logging.error("Error con %s: %s", v.correo, e)
-                        self._registro.registrar(q, v, "ERROR", str(e))
                 except Exception as e:
                     errores += 1
                     logging.error("Error con %s: %s", v.correo, e)
