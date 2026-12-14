@@ -1,6 +1,6 @@
 # SPEC 02 — Imagen Docker publicada en Docker Hub y ejecución desde cron
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-14
 > **Objetivo:** Empaquetar `recordatorio_comisiones/` en una imagen Docker `linux/amd64` que `publicar.sh <tag>` construye y sube a Docker Hub, y documentar cómo el crontab de un servidor la ejecuta a diario.
