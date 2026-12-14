@@ -14,6 +14,7 @@ Uso:
     python main.py --fecha 2026-12-16 --prueba yo@litoprocess.com,otro@litoprocess.com
                                                     # cada correo a esas cuentas (sin espacios)
     python main.py --env /ruta/otro.env             # otro archivo de configuración
+    python main.py --datos /ruta/datos              # registro, logs/ y vista_previa/ en otra carpeta
 
 En un envío real, cada correo lleva copia oculta a las direcciones de CORREO_CCO
 del .env. Con --prueba no se aplica la copia oculta.
@@ -66,12 +67,16 @@ def parsear_argumentos() -> argparse.Namespace:
                          "(sin copia oculta)")
     ap.add_argument("--env", default=str(BASE / ".env"), metavar="RUTA",
                     help="Archivo de configuración (por defecto .env junto a main.py)")
+    ap.add_argument("--datos", default=str(BASE), metavar="RUTA",
+                    help="Carpeta para registro_envios.csv, logs/ y vista_previa/ (por defecto la de main.py)")
     return ap.parse_args()
 
 
 def main() -> int:
     args = parsear_argumentos()
-    configurar_bitacora(BASE)
+    datos = Path(args.datos)
+    datos.mkdir(parents=True, exist_ok=True)
+    configurar_bitacora(datos)
 
     try:
         cfg = cargar_configuracion(Path(args.env))
@@ -85,8 +90,8 @@ def main() -> int:
         cfg,
         calendario=CalendarioRepository(abrir),
         agentes=AgentesRepository(abrir),
-        registro=RegistroEnviosRepository(BASE / "registro_envios.csv"),
-        carpeta_vista_previa=BASE / "vista_previa",
+        registro=RegistroEnviosRepository(datos / "registro_envios.csv"),
+        carpeta_vista_previa=datos / "vista_previa",
     )
 
     try:

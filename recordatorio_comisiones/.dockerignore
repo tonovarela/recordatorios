@@ -1,0 +1,10 @@
+.env
+registro_envios.csv
+logs/
+vista_previa/
+__pycache__/
+publicar.sh
+crontab.ejemplo
+Dockerfile
+.dockerignore
+.gitignore

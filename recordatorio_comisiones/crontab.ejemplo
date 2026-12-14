@@ -1,0 +1,3 @@
+# Recordatorio de autorización de comisiones — todos los días a las 08:00 (hora del servidor).
+# Actualizar el tag a mano al publicar una versión nueva. No usar :latest aquí.
+0 8 * * * docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 >> /opt/recordatorio-comisiones/datos/cron.log 2>&1
