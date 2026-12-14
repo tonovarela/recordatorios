@@ -159,14 +159,15 @@ Las validaciones, la construcción, la subida, el tag git y los códigos de sali
 
 - [ ] `recordatorio_comisiones/docker-compose.yml` existe, tiene un solo servicio `recordatorio` con `image: tonovarela/recordatorio-comisiones:1.0.0` y los montajes `./config/.env:/config/.env:ro` y `./datos:/datos`.
 - [ ] `docker compose -f recordatorio_comisiones/docker-compose.yml config` termina con código 0.
-- [ ] El compose no contiene `latest`, `restart`, `network_mode`, `environment` ni `${`.
+- [ ] El compose no contiene `restart`, `network_mode`, `environment` ni `${`, y su línea `image:` no usa `:latest`. El comentario `No uses :latest.` de la cabecera se conserva.
 - [ ] `.dockerignore` contiene `docker-compose.yml` y la imagen construida no tiene `/app/docker-compose.yml`.
 - [ ] `bash -n recordatorio_comisiones/publicar.sh` termina con código 0.
 - [ ] `publicar.sh` contiene `RUTA_SERVIDOR="/home/docker/recordatorio-comisiones"` y su resumen imprime `image: $DOCKER_REPO:$TAG`, el comando de prueba con `run --rm -T recordatorio --fecha AAAA-MM-DD --prueba` y la línea de cron con `docker compose -f`.
 - [ ] La línea de cron que imprime `publicar.sh` es idéntica, salvo el repositorio, a la de `crontab.ejemplo` y a la de `LEEME.md`.
 - [ ] `./publicar.sh` sin argumentos y `./publicar.sh latest` salen con 2; con un tag git existente sale con 1; los mensajes de error no cambian.
 - [ ] `grep -rn "/opt/recordatorio-comisiones" recordatorio_comisiones/` no devuelve resultados.
-- [ ] `grep -n "docker run" recordatorio_comisiones/LEEME.md recordatorio_comisiones/crontab.ejemplo recordatorio_comisiones/publicar.sh` no devuelve resultados.
+- [ ] `grep -n "docker run" recordatorio_comisiones/crontab.ejemplo recordatorio_comisiones/publicar.sh` no devuelve resultados.
+- [ ] En `LEEME.md`, `docker run` no aparece en "Opciones" ni en "Ejecución con Docker". Solo se admite en "OpenSSL en macOS", como prueba local en la Mac de desarrollo, no como forma de ejecutar en el servidor.
 - [ ] `LEEME.md` documenta la carpeta `/home/docker/recordatorio-comisiones` con `docker-compose.yml`, `config/.env` y `datos/`, la prueba, el cron, la actualización de versión y las filas de red y TTY en "Solución de problemas".
 - [ ] En el servidor, con la estructura de la spec, el comando de prueba con `--prueba` envía los correos a `CORREO_PRUEBA` y deja la bitácora en `/home/docker/recordatorio-comisiones/datos/logs/`.
 - [ ] En el servidor, la línea de cron ejecutada a mano (sin terminal, p. ej. `… < /dev/null`) termina sin error de TTY y escribe en `datos/cron.log`.
