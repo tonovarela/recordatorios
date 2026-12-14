@@ -23,6 +23,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
-# /config/.env: configuración montada en solo lectura. /datos: registro, logs/ y vista_previa/.
-# Los argumentos de "docker run" se agregan después (--fecha, --simular, --prueba).
+# /config/.env: configuración montada en solo lectura. /datos: registro_envios.csv y logs/.
+# Los argumentos de "docker run" se agregan después (--fecha, --prueba).
 ENTRYPOINT ["python", "main.py", "--env", "/config/.env", "--datos", "/datos"]

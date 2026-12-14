@@ -3,7 +3,6 @@ import datetime as dt
 import logging
 import smtplib
 import time
-from pathlib import Path
 
 from repository.agentes_repository import AgentesRepository
 from repository.calendario_repository import CalendarioRepository
@@ -15,16 +14,13 @@ from utils.configuracion import Configuracion
 
 class RecordatorioService:
     def __init__(self, cfg: Configuracion, calendario: CalendarioRepository,
-                 agentes: AgentesRepository, registro: RegistroEnviosRepository,
-                 carpeta_vista_previa: Path):
+                 agentes: AgentesRepository, registro: RegistroEnviosRepository):
         self._cfg = cfg
         self._calendario = calendario
         self._agentes = agentes
         self._registro = registro
-        self._carpeta_vista_previa = carpeta_vista_previa
 
-    def ejecutar(self, hoy: dt.date, simular: bool = False,
-                 prueba: tuple[str, ...] | None = None) -> int:
+    def ejecutar(self, hoy: dt.date, prueba: tuple[str, ...] | None = None) -> int:
         """Devuelve el código de salida: 0 sin errores, 1 si algún envío falló o falta la fecha límite."""
         q = self._calendario.quincena_que_abre(hoy)
         if not q:
@@ -38,8 +34,6 @@ class RecordatorioService:
         logging.info("Abre %s-%02d Q%d (límite %s). Vendedores en ALTA: %d",
                      q.anio, q.mes, q.quincena, q.limite, len(vendedores))
 
-        if simular:
-            return self._simular(q, vendedores, prueba)
         return self._enviar(q, vendedores, prueba)
 
     @staticmethod
@@ -54,15 +48,6 @@ class RecordatorioService:
 
     def _correo(self, v: Vendedor, q: Quincena, destino: str):
         return armar_correo(self._cfg.correo, self._cfg.smtp, v, q, destino)
-
-    def _simular(self, q: Quincena, vendedores: list[Vendedor], prueba: tuple[str, ...] | None) -> int:
-        carpeta = self._carpeta_vista_previa
-        carpeta.mkdir(exist_ok=True)
-        for v in vendedores:
-            msg = self._correo(v, q, ", ".join(prueba) if prueba else v.correo)
-            (carpeta / f"{v.correo.split('@')[0]}.eml").write_bytes(bytes(msg))
-        logging.info("Simulación: %d correos guardados en %s", len(vendedores), carpeta)
-        return 0
 
     @staticmethod
     def _revisar_rechazos(v: Vendedor, rechazados: dict, prueba: tuple[str, ...] | None) -> None:

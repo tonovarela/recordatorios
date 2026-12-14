@@ -20,6 +20,7 @@ POR_DEFECTO = {
     "CORREO_URL_SISTEMA": "",
     "CORREO_CONTACTO": "el área de Comisiones",
     "CORREO_CCO": "",
+    "CORREO_PRUEBA": "",
 }
 
 SEGURIDADES = ("ssl", "starttls", "ninguna")
@@ -56,6 +57,7 @@ class ConfigCorreo:
     url_sistema: str
     contacto: str
     cco: tuple[str, ...]   # () si CORREO_CCO está vacía o no existe
+    prueba: tuple[str, ...]   # () si CORREO_PRUEBA está vacía o no existe
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,13 @@ def _decimal(valores: dict, clave: str) -> float:
         raise ErrorConfiguracion(f"{clave} debe ser un número: {valores[clave]!r}") from None
 
 
+def _direcciones(valores: dict, clave: str) -> tuple[str, ...]:
+    try:
+        return parsear_direcciones(valores[clave])
+    except DireccionInvalida as e:
+        raise ErrorConfiguracion(f"{clave} contiene una dirección inválida: {e.direccion!r}") from None
+
+
 def cargar_configuracion(ruta_env: Path) -> Configuracion:
     if not ruta_env.is_file():
         raise ErrorConfiguracion(f"No se encontró el archivo de configuración {ruta_env}")
@@ -95,10 +104,8 @@ def cargar_configuracion(ruta_env: Path) -> Configuracion:
         raise ErrorConfiguracion(
             f"SMTP_SEGURIDAD debe ser {', '.join(SEGURIDADES)}: {valores['SMTP_SEGURIDAD']!r}")
 
-    try:
-        cco = parsear_direcciones(valores["CORREO_CCO"])
-    except DireccionInvalida as e:
-        raise ErrorConfiguracion(f"CORREO_CCO contiene una dirección inválida: {e.direccion!r}") from None
+    cco = _direcciones(valores, "CORREO_CCO")
+    prueba = _direcciones(valores, "CORREO_PRUEBA")
 
     return Configuracion(
         bd=ConfigBD(
@@ -123,5 +130,6 @@ def cargar_configuracion(ruta_env: Path) -> Configuracion:
             url_sistema=valores["CORREO_URL_SISTEMA"],
             contacto=valores["CORREO_CONTACTO"],
             cco=cco,
+            prueba=prueba,
         ),
     )

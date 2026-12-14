@@ -9,7 +9,7 @@ Se puede instalar de dos formas:
 - **Con Docker** (recomendada): el servidor solo necesita Docker y una línea de cron. Ver [Ejecución con Docker](#ejecución-con-docker).
 - **Con Python**: instalando Python, el driver ODBC y las dependencias a mano. Ver [Instalación con Python](#instalación-con-python).
 
-> **Antes de cualquier prueba:** usa siempre `--simular` o `--prueba`. Sin ellos se envía correo real a todos los vendedores.
+> **Antes de cualquier prueba:** usa siempre `--prueba`. Sin esa opción se envía correo real a todos los vendedores.
 
 ## Estructura
 
@@ -31,9 +31,7 @@ Archivos que se generan solos (en la carpeta de `main.py`, o en la de `--datos`)
 | `.env` | Datos de la base, SMTP y remitente, con contraseñas |
 | `registro_envios.csv` | A quién se envió cada periodo y si hubo error |
 | `logs/recordatorio_AAAAMM.log` | Bitácora mensual |
-| `vista_previa/` | Un `.eml` por vendedor, generado con `--simular` |
-
-`registro_envios.csv` y los `.eml` contienen nombres y correos de vendedores: no los compartas.
+`registro_envios.csv` contiene nombres y correos de vendedores: no lo compartas.
 
 ## Configuración (`.env`)
 
@@ -58,6 +56,7 @@ Copia `.env.example` como `.env` y captura los valores. Las variables sin valor 
 | `CORREO_URL_SISTEMA` | vacía | Liga al Sistema de Comisiones. Vacía = el correo no muestra el botón |
 | `CORREO_CONTACTO` | `el área de Comisiones` | A quién acudir con dudas (aparece en el texto del correo) |
 | `CORREO_CCO` | vacía | Copia oculta de cada recordatorio real. Ver [Copia oculta](#copia-oculta) |
+| `CORREO_PRUEBA` | vacía | Cuentas que reciben los correos de `--prueba` (sin valor), separadas por coma. Ver [Cómo probar](#cómo-probar) |
 
 El `.env` tiene contraseñas: **no lo subas al repositorio** (ya está en `.gitignore`) y en el servidor protégelo con `chmod 600`. El proceso nunca escribe en la base.
 
@@ -66,30 +65,39 @@ El `.env` tiene contraseñas: **no lo subas al repositorio** (ya está en `.giti
 | Opción | Efecto |
 |---|---|
 | `--fecha AAAA-MM-DD` | Procesa esa fecha en lugar de hoy |
-| `--simular` | No envía; guarda los correos en `vista_previa/` |
-| `--prueba CORREO[,CORREO...]` | Envía cada correo a esas cuentas (separadas por coma), sin copia oculta |
+| `--prueba` | Prueba: envía cada correo a las cuentas de `CORREO_PRUEBA`, sin copia oculta |
+| `--prueba CORREO[,CORREO...]` | Prueba: envía cada correo a esas cuentas (separadas por coma) en lugar de las de `CORREO_PRUEBA`, sin copia oculta |
 | `--env RUTA` | Usa otro archivo de configuración en lugar de `.env` |
-| `--datos RUTA` | Guarda `registro_envios.csv`, `logs/` y `vista_previa/` en esa carpeta (la crea si no existe) en lugar de junto a `main.py` |
+| `--datos RUTA` | Guarda `registro_envios.csv` y `logs/` en esa carpeta (la crea si no existe) en lugar de junto a `main.py` |
 
 ### Cómo probar
 
-```
-python main.py --fecha 2026-12-16 --simular
-```
-
-No envía nada: consulta la base y guarda un `.eml` por vendedor en `vista_previa/` para abrirlos en Outlook.
+Captura en el `.env` las cuentas que reciben las pruebas:
 
 ```
-python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com
+CORREO_PRUEBA=tu_correo@litoprocess.com,otra_cuenta@litoprocess.com
 ```
 
-Envía los correos de verdad, pero todos a tu cuenta. Este modo no deja envíos exitosos en el registro.
+Y ejecuta con `--prueba`, sin valor:
+
+```
+python main.py --fecha 2026-12-16 --prueba
+```
+
+Consulta la base y envía los correos de verdad, pero a las cuentas de `CORREO_PRUEBA` en lugar de a los vendedores. Al inicio, la bitácora registra `Modo prueba: correos a ...`.
+
+- Se envía **un correo por vendedor** (19 hoy), cada uno con todas las cuentas de prueba en el *Para*.
+- La prueba **no** lleva copia oculta: las direcciones de `CORREO_CCO` no reciben ensayos.
+- Este modo no deja envíos exitosos en el registro.
+- Si `CORREO_PRUEBA` está vacía, el proceso termina con código `2` sin consultar la base ni enviar nada.
+
+Para probar con otras cuentas sin editar el `.env`, escríbelas después de `--prueba`; reemplazan a las de `CORREO_PRUEBA` en esa ejecución:
 
 ```
 python main.py --fecha 2026-12-16 --prueba tu_correo@litoprocess.com,otra_cuenta@litoprocess.com
 ```
 
-Para probar con varias cuentas, sepáralas por coma **sin espacios** (o escribe la lista entre comillas: `--prueba "a@litoprocess.com, b@litoprocess.com"`). Cada recordatorio se envía una sola vez, con todas las cuentas de prueba en el *Para*. La prueba **no** lleva copia oculta: las direcciones de `CORREO_CCO` no reciben ensayos.
+Sepáralas por coma **sin espacios** (o escribe la lista entre comillas: `--prueba "a@litoprocess.com, b@litoprocess.com"`).
 
 Con Docker, las mismas opciones van al final del `docker run` (ver [Probar en el servidor](#probar-en-el-servidor)).
 
@@ -101,7 +109,7 @@ La imagen `linux/amd64` incluye Python 3.12, el driver ODBC 18 y la zona horaria
 |---|---|---|
 | `/app` | El código | La imagen |
 | `/config/.env` | La configuración, con contraseñas | Archivo del servidor, montado en solo lectura |
-| `/datos` | `registro_envios.csv`, `logs/` y `vista_previa/` | Carpeta del servidor, montada en lectura y escritura |
+| `/datos` | `registro_envios.csv` y `logs/` | Carpeta del servidor, montada en lectura y escritura |
 
 El `.env` nunca entra en la imagen. La carpeta `datos` debe conservarse entre ejecuciones: ahí vive el registro que evita repetir envíos.
 
@@ -143,17 +151,15 @@ El repositorio de Docker Hub es público: el servidor descarga la imagen sin `do
 
 ### Probar en el servidor
 
-Prueba siempre con `--simular` o `--prueba`. Los argumentos van al final del `docker run`:
+Prueba siempre con `--prueba`. Captura `CORREO_PRUEBA` en `/opt/recordatorio-comisiones/.env` y agrega los argumentos al final del `docker run`:
 
 ```
-docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 --fecha 2026-12-16 --simular
+docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:X.Y.Z --fecha 2026-12-16 --prueba
 ```
 
-Deja un `.eml` por vendedor en `/opt/recordatorio-comisiones/datos/vista_previa/` y la bitácora en `/opt/recordatorio-comisiones/datos/logs/`.
+Envía un correo por vendedor a las cuentas de `CORREO_PRUEBA` y deja la bitácora en `/opt/recordatorio-comisiones/datos/logs/`. Para usar otras cuentas en esa ejecución: `--prueba tu_correo@litoprocess.com`.
 
-```
-docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/recordatorio-comisiones/datos:/datos tonovarela/recordatorio-comisiones:1.0.0 --fecha 2026-12-16 --prueba tu_correo@litoprocess.com
-```
+La imagen `1.0.0` es anterior a `CORREO_PRUEBA`: con ella, `--prueba` necesita las direcciones. Usa una versión publicada después de este cambio.
 
 ### Programar en cron
 
@@ -173,7 +179,7 @@ docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/rec
 ### Actualizar de versión
 
 1. Publica la versión nueva con `./publicar.sh X.Y.Z`.
-2. Prueba en el servidor con `--simular` usando el tag nuevo.
+2. Prueba en el servidor con `--prueba` usando el tag nuevo.
 3. Cambia el tag en la línea del crontab (`crontab -e`). La siguiente ejecución descarga la imagen nueva por sí sola.
 
 ## Instalación con Python
@@ -194,7 +200,7 @@ docker run --rm -v /opt/recordatorio-comisiones/.env:/config/.env:ro -v /opt/rec
 
 4. **Configuración:** copia `.env.example` como `.env` y captura los valores (ver [Configuración](#configuración-env)).
 
-5. **Prueba antes de activar** con `--simular` y `--prueba` (ver [Cómo probar](#cómo-probar)).
+5. **Prueba antes de activar** con `--prueba` (ver [Cómo probar](#cómo-probar)).
 
 6. **Programar la ejecución diaria**
    - **Windows (Programador de tareas):** desencadenador *Diariamente* a las 8:00. Acción: `python.exe` con el argumento `C:\ruta\recordatorio_comisiones\main.py`. Marca *Ejecutar tanto si el usuario inició sesión como si no*.
@@ -211,7 +217,7 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 ```
 
 - Cada dirección recibe **un correo por vendedor**: con 20 vendedores, cada copia oculta recibe 20 correos. Conviene usar pocas direcciones, porque más destinatarios por mensaje aumentan el riesgo de que Microsoft 365 limite el envío.
-- El vendedor no ve las direcciones en copia oculta. Los `.eml` de `--simular` tampoco las muestran.
+- El vendedor no ve las direcciones en copia oculta.
 - Con `--prueba` no se aplica la copia oculta.
 - Si una dirección no tiene `@`, el proceso no envía nada y termina con código `2`.
 - Si el servidor rechaza solo una copia oculta, el vendedor queda como enviado y se avisa en el log. Si rechaza al vendedor, cuenta como error.
@@ -232,7 +238,7 @@ CORREO_CCO=comisiones@litoprocess.com,gerencia@litoprocess.com
 |---|---|
 | `0` | Terminó sin errores, simulación terminada, o hoy no es fecha de apertura |
 | `1` | Algún envío falló, o la quincena que abre no tiene fecha límite |
-| `2` | Falta el `.env`, falta una variable obligatoria, hay una dirección inválida en `CORREO_CCO` o en `--prueba`, o hubo un error con la base de datos |
+| `2` | Falta el `.env`, falta una variable obligatoria, hay una dirección inválida en `CORREO_CCO`, `CORREO_PRUEBA` o `--prueba`, se usó `--prueba` sin valor con `CORREO_PRUEBA` vacía, o hubo un error con la base de datos |
 
 ## Solución de problemas
 
@@ -263,13 +269,13 @@ ls -l /opt/homebrew/opt/openssl      # si apunta a openssl@4, es este problema
 Solución: instala OpenSSL 3 (`brew install openssl@3`, si no está) e indícale al driver que lo use con `DYLD_LIBRARY_PATH`, que tiene prioridad sobre la ruta fija:
 
 ```
-DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib python main.py --fecha 2026-12-16 --simular
+DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib python main.py --fecha 2026-12-16 --prueba
 ```
 
-Para no escribirlo cada vez, agrega `export DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib` a tu `~/.zshrc`. `DYLD_FALLBACK_LIBRARY_PATH` no sirve aquí, porque la ruta fija se intenta antes. Otra alternativa es simular con la imagen Docker, que trae su propio driver y OpenSSL:
+Para no escribirlo cada vez, agrega `export DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib` a tu `~/.zshrc`. `DYLD_FALLBACK_LIBRARY_PATH` no sirve aquí, porque la ruta fija se intenta antes. Otra alternativa es probar con la imagen Docker, que trae su propio driver y OpenSSL:
 
 ```
-docker run --rm -v "$PWD/.env:/config/.env:ro" -v "$PWD:/datos" recordatorio-comisiones:local --fecha 2026-12-16 --simular
+docker run --rm -v "$PWD/.env:/config/.env:ro" -v "$PWD:/datos" recordatorio-comisiones:local --fecha 2026-12-16 --prueba
 ```
 
 Esto solo afecta a la Mac de desarrollo; la imagen Docker y los servidores Linux no tienen este problema.

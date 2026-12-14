@@ -9,12 +9,12 @@ límite de ESA quincena (la que inicia en la fecha de apertura).
 
 Uso:
     python main.py                                  # ejecución normal (hoy)
-    python main.py --fecha 2026-12-16 --simular     # no envía; guarda .eml en vista_previa/
-    python main.py --fecha 2026-12-16 --prueba yo@litoprocess.com   # todo a una sola cuenta
+    python main.py --fecha 2026-12-16 --prueba      # cada correo a las cuentas de CORREO_PRUEBA
     python main.py --fecha 2026-12-16 --prueba yo@litoprocess.com,otro@litoprocess.com
-                                                    # cada correo a esas cuentas (sin espacios)
+                                                    # cada correo a esas cuentas (sin espacios),
+                                                    # en lugar de las de CORREO_PRUEBA
     python main.py --env /ruta/otro.env             # otro archivo de configuración
-    python main.py --datos /ruta/datos              # registro, logs/ y vista_previa/ en otra carpeta
+    python main.py --datos /ruta/datos              # registro y logs/ en otra carpeta
 
 En un envío real, cada correo lleva copia oculta a las direcciones de CORREO_CCO
 del .env. Con --prueba no se aplica la copia oculta.
@@ -61,15 +61,20 @@ def _direcciones(valor: str) -> tuple[str, ...]:
 def parsear_argumentos() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Recordatorio de autorización de comisiones")
     ap.add_argument("--fecha", type=_fecha, help="Fecha a procesar AAAA-MM-DD (por defecto hoy)")
-    ap.add_argument("--simular", action="store_true", help="No envía; guarda .eml en vista_previa/")
-    ap.add_argument("--prueba", type=_direcciones, metavar="CORREO[,CORREO...]",
-                    help="Envía cada correo a estas cuentas, separadas por coma y sin espacios "
-                         "(sin copia oculta)")
+    # Retirada: solo se reconoce para explicar qué usar en su lugar.
+    ap.add_argument("--simular", action="store_true", help=argparse.SUPPRESS)
+    # Sin valor: const=() significa "tomar las cuentas de CORREO_PRUEBA".
+    ap.add_argument("--prueba", type=_direcciones, nargs="?", const=(), metavar="CORREO[,CORREO...]",
+                    help="Prueba: envía cada correo a las cuentas de CORREO_PRUEBA o, si se indican, "
+                         "a estas (separadas por coma y sin espacios). Sin copia oculta")
     ap.add_argument("--env", default=str(BASE / ".env"), metavar="RUTA",
                     help="Archivo de configuración (por defecto .env junto a main.py)")
     ap.add_argument("--datos", default=str(BASE), metavar="RUTA",
-                    help="Carpeta para registro_envios.csv, logs/ y vista_previa/ (por defecto la de main.py)")
-    return ap.parse_args()
+                    help="Carpeta para registro_envios.csv y logs/ (por defecto la de main.py)")
+    args = ap.parse_args()
+    if args.simular:
+        ap.error("--simular se eliminó; usa --prueba (envía a las cuentas de CORREO_PRUEBA)")
+    return args
 
 
 def main() -> int:
@@ -84,6 +89,15 @@ def main() -> int:
         logging.error("%s", e)
         return 2
 
+    prueba = args.prueba
+    if prueba == ():
+        prueba = cfg.correo.prueba
+        if not prueba:
+            logging.error("--prueba sin direcciones y CORREO_PRUEBA está vacía en %s", args.env)
+            return 2
+    if prueba:
+        logging.info("Modo prueba: correos a %s", ", ".join(prueba))
+
     hoy = args.fecha or dt.date.today()
     abrir = partial(abrir_conexion, cfg.bd)
     servicio = RecordatorioService(
@@ -91,11 +105,10 @@ def main() -> int:
         calendario=CalendarioRepository(abrir),
         agentes=AgentesRepository(abrir),
         registro=RegistroEnviosRepository(datos / "registro_envios.csv"),
-        carpeta_vista_previa=datos / "vista_previa",
     )
 
     try:
-        return servicio.ejecutar(hoy, simular=args.simular, prueba=args.prueba)
+        return servicio.ejecutar(hoy, prueba=prueba)
     except ErrorBaseDatos as e:
         logging.error("%s", e)
         return 2
