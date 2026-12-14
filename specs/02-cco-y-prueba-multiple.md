@@ -1,6 +1,6 @@
 # SPEC 02 — Copia oculta configurable y prueba a varias direcciones
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-14
 > **Objetivo:** Agregar al recordatorio una copia oculta (CCO) configurada en `.env` para cada correo real, y permitir que `--prueba` envíe a una o más direcciones.
